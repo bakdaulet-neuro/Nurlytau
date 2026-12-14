@@ -46,7 +46,7 @@ body.off>:not(.brand):not(#msg):not(#retry){display:none!important}
 <b id="lt" class="hide" style="display:block;margin-top:10px"></b><div id="list" class="hide"></div>
 <button id="peopleToggle" class="hide" style="width:100%;margin-top:12px" onclick="peopleOpen=!peopleOpen;showPeople()">Пайдаланушылар</button><div id="people" class="adm hide"></div><button id="refresh" style="width:100%;margin-top:12px" onclick="api('list')">Жаңарту</button>
 
-<div class="ver">Nurlytau · v1.4</div>
+<div class="ver">Nurlytau · v1.4.1</div>
 <dialog id="dlg"><form method="dialog" onsubmit="return false" id="fm">
 <label>Орын</label><select id="floor" onchange="upd()"></select>
 <div data-f="f3 f2"><label>Түрі</label><select id="kind" onchange="upd()">
@@ -115,31 +115,18 @@ $('#floor').innerHTML=Object.entries(FL).map(([k,v])=>`<option value="${k}">${v}
 const VIDEO='<svg class="video" viewBox="0 0 24 20" aria-hidden="true"><rect x="1" y="3" width="15" height="14" rx="3"/><path d="M17 7l6-4v14l-6-4z"/></svg>';
 const floorMark=k=>k==='st'?VIDEO:k.slice(1);
 const timeMinute=v=>/^([01]\d|2[0-3]):[0-5]\d$/.test(v||'')?tm(v):null;
-function dayStatus(bookings,k){
+function dayStatus(bookings){
  if(!bookings.length)return 'free';
- const intervals=[];
- for(const b of bookings){
-  const night=b.kind==='night'&&b.d2&&b.d2>=b.d1;
-  const a=k===b.d1?timeMinute(b.t1):0;
-  const z=k===(night?b.d2:b.d1)?timeMinute(b.t2):1440;
-  // Missing times are treated conservatively as a reserved day; match server fallback.
-  if(a===null||z===null)return 'r';
-  const end=z<=a&&!night?1440:z;
-  if(end>a)intervals.push([a,end]);
- }
- if(!intervals.length)return 'partial';
- intervals.sort((a,b)=>a[0]-b[0]);let covered=0;
- for(const [a,z] of intervals){if(a>covered)return 'partial';covered=Math.max(covered,z);}
- return covered>=1440?'r':'partial';
+ return bookings.some(b=>b.kind==='night')?'r':'partial';
 }
 function tile(k,d,entries,td){
  const active=(k===td?' t':'')+(k===sel?' s':'');
  const title=esc(k+' · '+entries.length+' бронь');
  if(fl==='all'){
   const groups=allowed.map(f=>[f,entries.filter(b=>b.floor===f)]);
-  return `<button class="d alltile${active}" aria-label="${title}" onclick="sel='${k}';listOpen=true;render()"><span>${d}</span><span class="mini">${groups.map(([f,bs])=>`<span class="${dayStatus(bs,k)}" title="${esc(FL[f])}: ${bs.length}">${floorMark(f)}${bs.length>1?`<sup>${bs.length}</sup>`:''}</span>`).join('')}</span></button>`;
+  return `<button class="d alltile${active}" aria-label="${title}" onclick="sel='${k}';listOpen=true;render()"><span>${d}</span><span class="mini">${groups.map(([f,bs])=>`<span class="${dayStatus(bs)}" title="${esc(FL[f])}: ${bs.length}">${floorMark(f)}${bs.length>1?`<sup>${bs.length}</sup>`:''}</span>`).join('')}</span></button>`;
  }
- const cls=dayStatus(entries,k);
+ const cls=dayStatus(entries);
  return `<button class="d single ${cls}${active}" aria-label="${title}" onclick="sel='${k}';listOpen=true;render()"><span>${d}</span>${entries.length?`<span class="place-label">${fl==='st'?VIDEO+' Студия':FL[fl]}${entries.length>1?` ×${entries.length}`:''}</span>`:''}</button>`;
 }
 function render(){
@@ -152,16 +139,17 @@ function render(){
  const first=(new Date(y,m,1).getDay()+6)%7,n=new Date(y,m+1,0).getDate(),td=todayYmd();
  let h=['Дс','Сс','Ср','Бс','Жм','Сб','Жс'].map(x=>`<i class=w>${x}</i>`).join('')+'<i></i>'.repeat(first);
  for(let d=1;d<=n;d++){const k=pre+'-'+pad(d);h+=tile(k,d,occ[k]||[],td)}
- $('#legend').innerHTML='<span><em></em>Бос</span><span><em class="partial"></em>Ішінара бос</span><span><em class="r"></em>Брондалған</span>'+(fl==='all'?'<span>'+allowed.map(f=>f==='st'?VIDEO+' Студия':FL[f]).join(' · ')+'</span>':'');
+ $('#legend').innerHTML='<span><em></em>Бос</span><span><em class="partial"></em>Күндізгі</span><span><em class="r"></em>Түнемелі</span>'+(fl==='all'?'<span>'+allowed.map(f=>f==='st'?VIDEO+' Студия':FL[f]).join(' · ')+'</span>':'');
  const studio=$('#studioStatus');studio.classList.toggle('hide',fl!=='st');
  if(fl==='st'){
   const date=sel||(td.startsWith(pre)?td:pre+'-01');
   const bs=vis.filter(b=>b.d1===date).sort((a,b)=>(a.t1||'').localeCompare(b.t1||''));
   const unknown=bs.some(b=>timeMinute(b.t1)===null||timeMinute(b.t2)===null||b.t2<=b.t1);
-  const status=dayStatus(bs,date);
+  const intervals=bs.filter(b=>timeMinute(b.t1)!==null&&timeMinute(b.t2)!==null&&b.t2>b.t1).map(b=>[timeMinute(b.t1),timeMinute(b.t2)]).sort((a,b)=>a[0]-b[0]);
+  let covered=0;for(const [a,z] of intervals){if(a>covered)break;covered=Math.max(covered,z);}
   studio.className='statusline '+(bs.length?'taken':'free');
   const times=bs.map(b=>b.t1&&b.t2&&b.t2>b.t1?esc(b.t1)+'–'+esc(b.t2):'Уақыт нақтыланбаған');
-  studio.innerHTML=esc(date)+' · '+VIDEO+' Студия'+(!bs.length?' — Толық бос':'<br>Брондалған уақыт: '+times.join(', ')+(unknown?'<br>Бос уақытты нақтылау қажет':status==='r'?'<br>Күні толық брондалған':'<br>Қалған уақыт: бронь жоқ'));
+  studio.innerHTML=esc(date)+' · '+VIDEO+' Студия'+(!bs.length?' — Толық бос':'<br>Брондалған уақыт: '+times.join(', ')+(unknown?'<br>Бос уақытты нақтылау қажет':covered>=1440?'<br>Күні толық брондалған':'<br>Қалған уақыт: бронь жоқ'));
  }
  $('#cal').innerHTML=h;
  const L=(sel?(occ[sel]||[]):vis.filter(b=>days(b).some(d=>d.startsWith(pre)))).slice().sort((a,b)=>a.d1.localeCompare(b.d1)||(a.t1||'').localeCompare(b.t1||''));
