@@ -41,8 +41,8 @@ body.off>:not(.brand):not(#msg):not(#retry){display:none!important}
 <div class="tabs" id="tabs"></div>
 <div id="legend" class="legend"></div><div id="studioStatus" class="statusline hide"></div><div id="cal"></div>
 <button class="pri adm" style="width:100%" onclick="openForm()">+ Жаңа бронь</button>
-<div class="row" style="margin-top:12px"><b id="lt"></b><button id="all" class="hide" onclick="sel=null;render()">Барлығы</button></div>
-<div id="list"></div>
+<div class="row" style="margin-top:12px"><button id="listToggle" style="width:100%;text-align:center" aria-expanded="false" aria-controls="list" onclick="listOpen=!listOpen;updateListToggle()">Айлық тізімді қарау ▾</button><button id="all" class="hide" onclick="sel=null;listOpen=false;render()">Айлық тізім</button></div>
+<b id="lt" class="hide" style="display:block;margin-top:10px"></b><div id="list" class="hide"></div>
 <button id="peopleToggle" class="hide" style="width:100%;margin-top:12px" onclick="peopleOpen=!peopleOpen;showPeople()">Пайдаланушылар</button><div id="people" class="adm hide"></div><button id="refresh" style="width:100%;margin-top:12px" onclick="api('list')">Жаңарту</button>
 
 <dialog id="dlg"><form method="dialog" onsubmit="return false" id="fm">
@@ -89,11 +89,13 @@ function spaces(list){
  const prev=$('#floor').value;$('#floor').innerHTML=allowed.map(k=>`<option value="${k}">${FL[k]}</option>`).join('');if(allowed.includes(prev))$('#floor').value=prev;
  const tabs=allowed.map(k=>[k,FL[k].split(' · ')[0]]);if(allowed.length>1)tabs.push(['all','Барлығы']);
  $('#tabs').style.setProperty('--tabs-count',tabs.length||1);
- $('#tabs').innerHTML=tabs.map(([k,v])=>`<button data-k="${k}" onclick="fl='${k}';sel=null;render()">${k==='st'?VIDEO+' ':''}${v}</button>`).join('')}
+ $('#tabs').innerHTML=tabs.map(([k,v])=>`<button data-k="${k}" onclick="fl='${k}';sel=null;listOpen=false;render()">${k==='st'?VIDEO+' ':''}${v}</button>`).join('')}
 const FL={f3:'3-қабат',f2:'2-қабат',f1:'1-қабат',st:'Студия'};
 const KD={day:'Күндізгі',night:'Түнемелі'};
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Almaty',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).reduce((a,p)=>(a[p.type]=p.value,a),{});
 const todayYmd=()=>{const p=today();return p.year+'-'+p.month+'-'+p.day};
+let listOpen=false;
+function updateListToggle(){const b=$('#listToggle');b.textContent=listOpen?'Тізімді жабу ▴':(sel?'Күндік тізімді қарау ▾':'Айлық тізімді қарау ▾');b.setAttribute('aria-expanded',String(listOpen));$('#list').classList.toggle('hide',!listOpen);$('#lt').classList.toggle('hide',!listOpen);}
 let fl='f3',sel=null,eid=null,cur=new Date(todayYmd()+'T12:00:00');cur.setDate(1);
 const pad=n=>String(n).padStart(2,'0'),ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const tm=t=>{if(!t)return null;const[a,b]=t.split(':');return a*60+ +b};
@@ -106,7 +108,7 @@ function total(b){const m=mins(b);
  if(b.floor==='f1')return Math.round((m-Math.floor(m/240)*60)/60*5000);
  const c=+b.cams||1,r=c==1?60000:c==2?70000:80000+10000*(c-3);return Math.round(r*m/60)}
 const days=b=>{const o=[],y=cur.getFullYear(),m=cur.getMonth();const end=b.kind==='night'&&b.d2&&b.d2>b.d1?b.d2:b.d1;for(let i=1;i<=new Date(y,m+1,0).getDate();i++){const d=ymd(new Date(y,m,i));if(d>=b.d1&&d<=end)o.push(d)}return o};
-const mv=n=>{cur.setMonth(cur.getMonth()+n);sel=null;render()};
+const mv=n=>{cur.setMonth(cur.getMonth()+n);sel=null;listOpen=false;render()};
 $('#floor').innerHTML=Object.entries(FL).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
 const VIDEO='<svg class="video" viewBox="0 0 24 20" aria-hidden="true"><rect x="1" y="3" width="15" height="14" rx="3"/><path d="M17 7l6-4v14l-6-4z"/></svg>';
 const floorMark=k=>k==='st'?VIDEO:k.slice(1);
@@ -133,10 +135,10 @@ function tile(k,d,entries,td){
  const title=esc(k+' · '+entries.length+' бронь');
  if(fl==='all'){
   const groups=allowed.map(f=>[f,entries.filter(b=>b.floor===f)]);
-  return `<button class="d alltile${active}" aria-label="${title}" onclick="sel='${k}';render()"><span>${d}</span><span class="mini">${groups.map(([f,bs])=>`<span class="${dayStatus(bs,k)}" title="${esc(FL[f])}: ${bs.length}">${floorMark(f)}${bs.length>1?`<sup>${bs.length}</sup>`:''}</span>`).join('')}</span></button>`;
+  return `<button class="d alltile${active}" aria-label="${title}" onclick="sel='${k}';listOpen=true;render()"><span>${d}</span><span class="mini">${groups.map(([f,bs])=>`<span class="${dayStatus(bs,k)}" title="${esc(FL[f])}: ${bs.length}">${floorMark(f)}${bs.length>1?`<sup>${bs.length}</sup>`:''}</span>`).join('')}</span></button>`;
  }
  const status=dayStatus(entries,k), cls=fl==='st'?(entries.length?'r':'free'):status;
- return `<button class="d single ${cls}${active}" aria-label="${title}" onclick="sel='${k}';render()"><span>${d}</span>${entries.length?`<span class="place-label">${fl==='st'?VIDEO+' Студия':FL[fl]}${entries.length>1?` ×${entries.length}`:''}</span>`:''}</button>`;
+ return `<button class="d single ${cls}${active}" aria-label="${title}" onclick="sel='${k}';listOpen=true;render()"><span>${d}</span>${entries.length?`<span class="place-label">${fl==='st'?VIDEO+' Студия':FL[fl]}${entries.length>1?` ×${entries.length}`:''}</span>`:''}</button>`;
 }
 function render(){
  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.k===fl));
@@ -153,7 +155,7 @@ function render(){
  if(fl==='st'){const date=sel||td;const occupied=S.some(b=>b.floor==='st'&&b.d1===date);studio.className='statusline '+(occupied?'taken':'free');studio.textContent=(sel?sel:'Бүгін')+' · Студия — '+(occupied?'Бос емес':'Бос');}
  $('#cal').innerHTML=h;
  const L=(sel?(occ[sel]||[]):vis.filter(b=>days(b).some(d=>d.startsWith(pre)))).slice().sort((a,b)=>a.d1.localeCompare(b.d1)||(a.t1||'').localeCompare(b.t1||''));
- $('#lt').textContent=sel?sel:'Осы айдағы бронь';$('#all').classList.toggle('hide',!sel);
+ $('#lt').textContent=sel?sel:'Осы айдағы бронь';$('#all').classList.toggle('hide',!sel);updateListToggle();
  $('#list').innerHTML=L.map(b=>`<div class="card" ${admin?`data-id="${esc(b.id)}" onclick="openForm(this.dataset.id)"`:''}>${admin?`<div class="row"><b>${esc(b.name)||'—'}</b><b>${fmt(total(b))}</b></div>`:''}
  <div class="mut">${FL[b.floor]}${b.kind&&b.floor[0]=='f'&&b.floor!='f1'?' · '+(KD[b.kind]||''):''}</div>
  <div>${esc(b.d1)}${b.d2&&b.kind==='night'?' → '+esc(b.d2):''} ${b.t1?esc(b.t1)+'–'+esc(b.t2):''}</div>
